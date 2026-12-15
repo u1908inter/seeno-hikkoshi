@@ -918,8 +918,8 @@ function drawTitle(){
  drawTitleBg();
  uiButtons=[];
  const art=ok('keyart'),BX=art?600:60,BW=art?330:380,BY=art?214:236,BS=art?62:76;
- if(art){drawLogo(740,96);ctx.fillStyle='rgba(255,255,255,0.55)';rr(BX-14,BY-12,BW+28,H-BY+4,22);ctx.fill();}
- else drawLogo(250,120);
+ if(art){if(ok('logo'))ctx.drawImage(IMG.logo,548,14,345,160);else drawLogo(740,96);ctx.fillStyle='rgba(255,255,255,0.55)';rr(BX-14,BY-12,BW+28,H-BY+4,22);ctx.fill();}
+ else if(ok('logo'))ctx.drawImage(IMG.logo,60,20,400,185);else drawLogo(250,120);
  if(!art)txt('みんなで積んで、走って、こわさず届けろ',250,206,20,'#fff','center','800',6);
  STAGES.forEach((st,i)=>{const y=BY+i*BS;addBtn(BX,y,BW,BS-10,'',()=>goJob(st));});
  const ml=nPlayers===1?'ひとりで':com?'COMと2人で':'2人で（1台のPC）';
