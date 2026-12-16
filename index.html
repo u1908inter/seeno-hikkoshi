@@ -641,7 +641,7 @@ function startGame(st,seed){
   if(gim()==='window')f=1;if(gim()==='pulley')f=2;if(G0()&&G0().itemFloor)f=G0().itemFloor(i);
   for(let t=0;t<house.n&&!ok;t++){const ff=(f+t)%house.n,sp=house.spans[ff];if(cur[ff]+c.w+12<sp[1]&&c.h<FH-20){x=cur[ff]+c.w/2+6;cur[ff]+=c.w+12;y=GY-FH*ff-c.h/2-2;ok=true;}}
   if(!ok){x=xo+c.w/2;xo+=c.w+10;y=GY-c.h/2-2;}
-  const b=c.make(x,y);Composite.add(engineW.world,b);const o={b,k,lost:false,broken:false,holders:0};cargo.push(o);cmap[b.id]=o;});
+  const b=c.make(x,y);if(!c.tool){b.collisionFilter.category=0x0004;b.collisionFilter.mask=0xFFFFFFFF^0x1000;}Composite.add(engineW.world,b);const o={b,k,lost:false,broken:false,holders:0};cargo.push(o);cmap[b.id]=o;});
  parkTruck(true);
  players=[];
  if(NET.on){roster.forEach((r,i)=>{const p=makePlayer(i,-20+i*44);p.ai=r.src==='ai';p.remote=r.src==='remote';p.rid=p.remote?r.id:null;players.push(p);Composite.add(engineW.world,p.b);});nPlayers=players.length;}
@@ -715,7 +715,7 @@ function padMenu(){
 }
 
 // ---------- プレイヤーの動作 ----------
-function others(b){return Composite.allBodies(engineW.world).filter(o=>o!==b);}
+function others(b){return Composite.allBodies(engineW.world).filter(o=>o!==b&&!o.isSensor&&(o.collisionFilter.mask&0x1000)&&o.collisionFilter.group!==-3);}
 function grounded(p){const b=p.b,os=others(b),y=b.bounds.max.y;return [-13,0,13].some(dx=>Query.ray(os,{x:b.position.x+dx,y:y-4},{x:b.position.x+dx,y:y+9}).length>0);}
 function onTruck(p){const b=p.b,y=b.bounds.max.y;return Query.ray([truck.ch],{x:b.position.x,y:y-3},{x:b.position.x,y:y+8}).length>0;}
 function cabDoor(){return bedPoint(132,-20);}
@@ -727,7 +727,7 @@ function nearCab(p){const l=toLocal(p.b.position.x,p.b.position.y);return l.x>40
 function joltNear(){if(phase!=='drive'||!truck)return null;const fx=bedPoint(240,0).x;return jolts.find(j=>!j.passed&&j.x-fx<430&&truck.ch.position.x<j.x+120)||null;}
 function winchZone(p){const b=p.b;if(basket.elev)return false;return b.position.x>-75&&b.position.x<10&&b.position.y<GY-2*FH;}
 function needOf(o){{const g=G0();if(g&&g.needOf){const r=g.needOf(o);if(r)return r;}}return (players.length>1&&o.b.mass>14)?2:1;}
-function release(p){if(p.grab){const o=p.grab.o;o.relBy=p;o.relT=time;o.b.collisionFilter.group=0;if(lightHeld(p)){const bv=p.onTruck&&truck?truck.ch.velocity.x:0;Body.setVelocity(o.b,{x:bv+(o.b.velocity.x-bv)*0.3,y:Math.min(1,o.b.velocity.y*0.3)});}}if(!p.grab)return;Composite.remove(engineW.world,p.grab.c);p.grab=null;}
+function release(p){if(p.grab){const o=p.grab.o;o.team=null;o.relBy=p;o.relT=time;o.b.collisionFilter.group=0;if(lightHeld(p)){const bv=p.onTruck&&truck?truck.ch.velocity.x:0;Body.setVelocity(o.b,{x:bv+(o.b.velocity.x-bv)*0.3,y:Math.min(1,o.b.velocity.y*0.3)});}}if(!p.grab)return;Composite.remove(engineW.world,p.grab.c);p.grab=null;}
 function tryGrab(p){if(p.light)p.light=false;{const o0=null;}const air0=cargo.map(o=>o.b.position.y<GY-50&&Math.hypot(o.b.velocity.x,o.b.velocity.y)>3&&o.holders===0);const r0=tryGrab0(p);if(r0&&p.grab){const o=p.grab.o;if(o.dogged)dogDrop(true);
  o.lastBy=p.i;if(phase==='load'&&o.relBy&&o.relBy!==p&&time-o.relT<2&&!air0[cargo.indexOf(o)]){o.relBy=null;p.st.catch++;bonus.jolt+=200;floatText('パス！ +¥200',o.b.position.x,o.b.position.y-50,'#ffe066');}
  if(phase==='load'&&air0[cargo.indexOf(o)]&&!onBed(o)){p.st.catch++;combo++;const v=300+100*combo;bonus.jolt+=v;floatText('空中キャッチ！'+(combo>1?combo+'連続 ':'')+'+¥'+v,o.b.position.x,o.b.position.y-60,'#ffe066',true);SFX.sel();}if(phase==='drive'&&(o.offT||0)>0.05){p.st.catch++;bonus.jolt+=300;floatText('ナイスキャッチ！ +¥300',o.b.position.x,o.b.position.y-60,'#ffe066',true);}}return r0;}
@@ -748,7 +748,7 @@ function tryGrab0(p){
  const c=Constraint.create({bodyA:b,pointA:{x:p.face*24,y:-24},bodyB:tb,pointB:{x:gp.x-tb.position.x,y:gp.y-tb.position.y},length:0,stiffness:0.2,damping:0.2});
  Composite.add(engineW.world,c);p.grab={c,o};SFX.rot();return true;
 }
-function rotateHeld(p,o){const tb=o.b,hs=players.filter(q=>q.grab&&q.grab.o===o),bot=tb.bounds.max.y,cx=tb.position.x;
+function rotateHeld(p,o){o.team=null;const tb=o.b,hs=players.filter(q=>q.grab&&q.grab.o===o),bot=tb.bounds.max.y,cx=tb.position.x;
  hs.forEach(q=>Composite.remove(engineW.world,q.grab.c));
  Body.setAngle(tb,tb.angle+Math.PI/2);Body.setAngularVelocity(tb,0);Body.translate(tb,{x:0,y:bot-tb.bounds.max.y-1});
  if(hs.length<=1){const pb=p.b.bounds;if(p.face>0&&tb.bounds.min.x<pb.max.x+2)Body.translate(tb,{x:pb.max.x+2-tb.bounds.min.x,y:0});if(p.face<0&&tb.bounds.max.x>pb.min.x-2)Body.translate(tb,{x:pb.min.x-2-tb.bounds.max.x,y:0});}
@@ -772,6 +772,7 @@ function pathTx(p,tx,ty,out){
 }
 function aiInput(p,dt){
  const st=p.aiS||(p.aiS={stuck:0,cd:0,bedX:0,wait:0,driveT:0});st.cd-=dt;
+ if(phase==='drive'&&p.grab&&!riding(p)&&!(G0()&&G0().keep)&&st.cd<=0){st.cd=0.3;return {l:false,r:false,j:false,g:true};}
  const out={l:false,r:false,j:false,g:false},b=p.b,ch=truck.ch,hus=players.filter(q=>!q.ai),hu=hus.find(q=>q.grab&&q.grab.o.holders<needOf(q.grab.o))||hus[0]||players[0];
  const press=()=>{if(st.cd<=0){out.g=true;st.cd=0.45;}};
  if(p.inCab){
@@ -827,7 +828,7 @@ function aiInput(p,dt){
    if(hh2&&leaderOf(hh2)){const ld=leaderOf(hh2),side=ld.b.position.x<hh2.b.position.x?1:-1;tx=side>0?hh2.b.bounds.max.x+18:hh2.b.bounds.min.x-18;ty=hh2.b.bounds.max.y;st.tgt=hh2;
     if(Math.abs(b.position.x-tx)<14&&Math.abs(b.position.y-hh2.b.position.y)<70){faceTo(hh2.b.position.x);press();tx=null;}}
    else{
-    const left=cargo.filter(o=>!o.lost&&!(o.thrownT>time)&&!o.dogged&&!onBed(o)&&o.holders===0&&!isTool(o)&&!((gim()==='window'||gim()==='pulley'||(G0()&&G0().upOnly))&&o.b.bounds.max.y<GY-60)&&!(G0()&&G0().poolOk&&!G0().poolOk(p,o))&&!(o.b.position.x>truck.rampX-10&&o.b.position.y<GY-62)&&!(st.skipT>0&&o===st.skip));
+    const nFree=players.filter(q=>!q.inCab).length;const left=cargo.filter(o=>!o.lost&&!(o.thrownT>time)&&!o.dogged&&needOf(o)<=nFree&&!onBed(o)&&o.holders===0&&!isTool(o)&&!((gim()==='window'||gim()==='pulley'||(G0()&&G0().upOnly))&&o.b.bounds.max.y<GY-60)&&!(G0()&&G0().poolOk&&!G0().poolOk(p,o))&&!(o.b.position.x>truck.rampX-10&&o.b.position.y<GY-62)&&!(st.skipT>0&&o===st.skip));
     const light=left.filter(o=>needOf(o)===1),pool=light.length?light:left;
     if(pool.length){
      const taken=o=>players.some(q=>q!==p&&q.ai&&q.aiS&&q.aiS.tgt===o&&!q.grab);
@@ -926,6 +927,8 @@ Events.on(engineW,'beforeUpdate',()=>{
    if(!(o.holders>0)&&(phase==='load'||phase==='drive')){const l=toLocal(b.position.x,b.position.y);if(l.x>truck.rear+6&&l.x<112&&l.y>-1&&l.y<30){const hh=(b.bounds.max.y-b.bounds.min.y)/2,q=fromLocal(l.x,-hh-1);Body.setPosition(b,q);Body.setVelocity(b,truck.ch.velocity);DLOG.push(['unstuck',o.k]);}}
    if(phase==='load'&&!(o.holders>0)&&!isTool(o)&&!CARGO[o.k].pet&&sp<1.2){const l=toLocal(b.position.x,b.position.y);if(l.x>truck.rear-50&&l.x<truck.rear+20&&l.y>-70&&l.y<14){const a=truck.ch.angle;Body.setVelocity(b,{x:v.x+Math.cos(a)*0.35,y:v.y+Math.sin(a)*0.35-0.05});}}
    if(drv&&!(o.holders>0)&&!CARGO[o.k].pet&&onBed(o)){Body.setVelocity(b,{x:tv.x+(v.x-tv.x)*0.975,y:v.y<tv.y?tv.y+(v.y-tv.y)*0.99:v.y});}});
+  if(drv&&truck.ch.velocity.x>0.3){const tvx=truck.ch.velocity.x;cargo.forEach(o=>{if(o.holders>0||onBed(o))return;const l=toLocal(o.b.position.x,o.b.position.y);if(l.x>200&&l.x<360&&l.y>-140&&l.y<90){if(!o.lost&&!isTool(o)){o.lost=true;}Body.setVelocity(o.b,{x:Math.max(o.b.velocity.x,tvx*1.25+1.8),y:Math.min(o.b.velocity.y,-1.2)});}});
+   players.forEach(q=>{if(q.inCab||riding(q))return;const l=toLocal(q.b.position.x,q.b.position.y);if(l.x>190&&l.x<380&&l.y>-160&&l.y<90){if(q.ai)respawn(q,'');else Body.setVelocity(q.b,{x:Math.max(q.b.velocity.x,tvx*1.3+2),y:-4});}});}
   if(drv)players.forEach(q=>{if(q.inCab||q.dir||!q.onTruck||q.stun>0)return;const v=q.b.velocity;Body.setVelocity(q.b,{x:tv.x+(v.x-tv.x)*0.88,y:v.y});});}
  if(ferry&&NET.role!=='guest'){const f=ferry,b=f.b;const row=curDef&&curDef.opt&&curDef.opt.row,rws=row?Math.min(2,players.filter(q=>!q.inCab&&q.inp&&q.inp.p&&Math.abs(q.b.position.x-b.position.x)<290&&q.b.position.y<GY).length):0;f.rws=rws;
   let tx=f.st==='cross'?Math.min(f.x1,b.position.x+(row?rws*0.45:75/60)):f.st==='dockR'?f.x1:f.x0;
@@ -945,6 +948,13 @@ Events.on(engineW,'beforeUpdate',()=>{
  cargo.forEach(o=>{if(o.lost)return;if(o.f0==null)o.f0=o.b.friction;const lift=o.holders>0&&o.holders>=needOf(o);
   o.b.friction=lift?0.05:(o.slip?0.005:o.f0);if(lift)Body.applyForce(o.b,o.b.position,{x:0,y:-o.b.mass*engineW.gravity.y*engineW.gravity.scale*0.92});});
  players.forEach(p=>{if(p.grab)p.grab.c.stiffness=lightHeld(p)?0.000001:0.2;});
+ {const done=new Set(),cl=(v,m)=>Math.max(-m,Math.min(m,v));players.forEach(p=>{if(!p.grab||p.inCab||lightHeld(p))return;const o=p.grab.o;if(done.has(o))return;done.add(o);
+  const hs=players.filter(q=>q.grab&&q.grab.o===o&&!q.inCab);if(hs.length<2||hs.length<needOf(o)||o.k==='cart'){o.team=null;return;}
+  hs.forEach(q=>q.grab.c.stiffness=0.000001);const b=o.b,mx=hs.reduce((a,q)=>a+q.b.position.x,0)/hs.length,my=Math.min(...hs.map(q=>q.b.position.y)),vx=hs.reduce((a,q)=>a+q.b.velocity.x,0)/hs.length;
+  if(!o.team)o.team={dx:cl(b.position.x-mx,40),a0:Math.round(b.angle/(Math.PI/2))*(Math.PI/2)};
+  const far=hs.find(q=>Math.abs(q.b.position.x-b.position.x)>(b.bounds.max.x-b.bounds.min.x)/2+70);if(far){release(far);floatText('手がはなれた！',far.b.position.x,far.b.position.y-60,'#fff');o.team=null;return;}
+  const hh=(b.bounds.max.y-b.bounds.min.y)/2,ty=my+8-hh,tx=mx+o.team.dx;b.collisionFilter.group=-3;
+  Body.setVelocity(b,{x:vx+cl((tx-b.position.x)*0.25,3),y:cl((ty-b.position.y)*0.25,3.5)});Body.setAngularVelocity(b,cl((o.team.a0-b.angle)*0.2,0.06));});}
  players.forEach(p=>{if(p.inCab||!lightHeld(p))return;const o=p.grab.o,b=p.b,c=CARGO[o.k],tx=b.position.x+p.face*(14+Math.min(c.w,90)/2),ty=b.position.y+16-c.h/2;o.b.collisionFilter.group=-3;
   const cl=v=>Math.max(-4,Math.min(4,v));Body.setVelocity(o.b,{x:b.velocity.x+cl((tx-o.b.position.x)*0.45),y:b.velocity.y+cl((ty-o.b.position.y)*0.45)});Body.setAngularVelocity(o.b,-o.b.angle*0.25);});
  players.forEach(p=>{if(p.inCab||phase==='done')return;const b=p.b,base=p.onTruck?truck.ch.velocity.x:0;if(!p.dir){if(p.gr&&!p.slip&&!p.press&&!p.winch)Body.setVelocity(b,{x:base+(b.velocity.x-base)*0.5,y:b.velocity.y});return;}
@@ -1692,7 +1702,7 @@ function drawTitle(){
  drawUI();
  STAGES.forEach((st,i)=>{const y=BY+i*BS,cy=y+(BS-10)/2;txt(st.name,BX+22,cy,20,'#2a1a10','left','900');ctx.fillStyle=st.lc;rr(BX+170,cy-13,86,26,13);ctx.fill();txt(st.lv,BX+213,cy+1,13,'#fff','center','900');const b=bests[st.name+'/'+nPlayers+(com?'c':'')];txt(b?'¥'+b.toLocaleString():'',BX+BW-12,cy,12,'#5a4a3a','right','800');});
  if(imOk('i_sound')){ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();ctx.save();if(muted)ctx.globalAlpha=0.45;ico('i_sound',muteBtn.x+23,muteBtn.y+19,15);ctx.restore();if(muted){ctx.strokeStyle='#e53935';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(muteBtn.x+10,muteBtn.y+8);ctx.lineTo(muteBtn.x+36,muteBtn.y+30);ctx.stroke();ctx.lineCap='butt';}}else{ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();txt(muted?'音×':'音',muteBtn.x+23,muteBtn.y+20,15,'#2a1a10','center','900');}
- txt('オンライン協力版 試作 v0.22',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
+ txt('オンライン協力版 試作 v0.23',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
 }
 let stgPage=0;
 function drawStages(){
@@ -1845,7 +1855,7 @@ let last=performance.now();
 function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 {const m=location.search.match(/[?&]room=([A-Za-z0-9]{4})/);if(m){let n=0;const t=setInterval(()=>{if(netAvail()||++n>40){clearInterval(t);joinRoom(m[1]);}},150);}}
-window.__mhk={NET,careerDef,get prof(){return prof},get result(){return result},CAREER,get S(){return S},GY,get players(){return players},get screen(){return screen},get roster(){return roster},get phase(){return phase},joinRoom,hostRoom,quickMatch,get cargo(){return cargo},get truck(){return truck},get driver(){return driver},cabDoor,dbg:{grab:p=>tryGrab0(p),push:p=>{p.pushCd=0;doPush(p,1);},loc:o=>{const l=toLocal(o.b.position.x,o.b.position.y);return [Math.round(l.x),Math.round(l.y)];},onBed:o=>onBed(o),aiDbg:(i)=>{const p=players[i];const o=aiInput(p,1/60);const s=p.aiS;return {o,tgt:s.tgt&&s.tgt.k,skip:s.skip&&s.skip.k,skipT:s.skipT,noProg:s.noProg,stuck:s.stuck,x:p.b.position.x,pt:s.tgt?pathTx(p,s.tgt.b.bounds.max.x+18,s.tgt.b.bounds.max.y,{}):null,ft:s.tgt?[floorIdx(s.tgt.b.bounds.max.y),floorIdx(p.b.bounds.max.y)]:null};},world:()=>engineW.world,log:()=>DLOG,ff:(sec)=>{const n=Math.round(sec*60);for(let i=0;i<n&&screen==='game'&&!result;i++)update(1/60);},allCom:()=>players.forEach(p=>p.ai=true),hostGo:()=>{hostToJob(true);hostStart();},hostNext:()=>{hostToJob(true);hostStart();},hostLeave:()=>{NET.match=null;hostToLobby();},nice:i=>sendNice(i),finish:f=>finish(!!f),basket:()=>basket&&[Math.round(basket.y),basket.top,basket.bot],matx:()=>mat&&mat.x,park:()=>park,pd:()=>park&&Math.round(park.w-bedPoint(240,0).x),SDEFS,goStage,ferry:()=>ferry&&[ferry.st,Math.round(ferry.b.position.x)],dog:()=>dog&&[dog.st,Math.round(dog.x),dog.o?[dog.o.k,Math.round(dog.o.b.position.x),Math.round(dog.o.b.position.y),dog.o.b.isSensor]:0],forceDog:()=>{dog={st:"wait",at:loadT+1,x:1200,face:-1};},bonus:()=>bonus,jolts:()=>jolts,cat:()=>cat&&cat.st,forceCat:()=>{const cx=truck.ch.position.x+1500;cat={st:"wait",x:cx,y:groundY(cx),t:0};},jn:()=>!!joltNear(),onTruckArea,toLocal,hostStart,sync,startGame,STAGES,enterCab,pickJob,setJob:v=>{job=v;},setN:(n,c)=>{nPlayers=n;com=c;},get road(){return road}}};
+window.__mhk={NET,careerDef,get prof(){return prof},get result(){return result},CAREER,get S(){return S},GY,get players(){return players},get screen(){return screen},get roster(){return roster},get phase(){return phase},joinRoom,hostRoom,quickMatch,get cargo(){return cargo},get truck(){return truck},get driver(){return driver},cabDoor,dbg:{hold:(p,d)=>{p.remote=true;p.ai=false;p.net={l:d<0,r:d>0};},grab:p=>tryGrab0(p),push:p=>{p.pushCd=0;doPush(p,1);},loc:o=>{const l=toLocal(o.b.position.x,o.b.position.y);return [Math.round(l.x),Math.round(l.y)];},onBed:o=>onBed(o),aiDbg:(i)=>{const p=players[i];const o=aiInput(p,1/60);const s=p.aiS;return {o,tgt:s.tgt&&s.tgt.k,skip:s.skip&&s.skip.k,skipT:s.skipT,noProg:s.noProg,stuck:s.stuck,x:p.b.position.x,pt:s.tgt?pathTx(p,s.tgt.b.bounds.max.x+18,s.tgt.b.bounds.max.y,{}):null,ft:s.tgt?[floorIdx(s.tgt.b.bounds.max.y),floorIdx(p.b.bounds.max.y)]:null};},world:()=>engineW.world,log:()=>DLOG,ff:(sec)=>{const n=Math.round(sec*60);for(let i=0;i<n&&screen==='game'&&!result;i++)update(1/60);},allCom:()=>players.forEach(p=>p.ai=true),hostGo:()=>{hostToJob(true);hostStart();},hostNext:()=>{hostToJob(true);hostStart();},hostLeave:()=>{NET.match=null;hostToLobby();},nice:i=>sendNice(i),finish:f=>finish(!!f),basket:()=>basket&&[Math.round(basket.y),basket.top,basket.bot],matx:()=>mat&&mat.x,park:()=>park,pd:()=>park&&Math.round(park.w-bedPoint(240,0).x),SDEFS,goStage,ferry:()=>ferry&&[ferry.st,Math.round(ferry.b.position.x)],dog:()=>dog&&[dog.st,Math.round(dog.x),dog.o?[dog.o.k,Math.round(dog.o.b.position.x),Math.round(dog.o.b.position.y),dog.o.b.isSensor]:0],forceDog:()=>{dog={st:"wait",at:loadT+1,x:1200,face:-1};},bonus:()=>bonus,jolts:()=>jolts,cat:()=>cat&&cat.st,forceCat:()=>{const cx=truck.ch.position.x+1500;cat={st:"wait",x:cx,y:groundY(cx),t:0};},jn:()=>!!joltNear(),onTruckArea,toLocal,hostStart,sync,startGame,STAGES,enterCab,pickJob,setJob:v=>{job=v;},setN:(n,c)=>{nPlayers=n;com=c;},get road(){return road}}};
 }
 }
 </script>
