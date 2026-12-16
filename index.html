@@ -499,7 +499,7 @@ function startGame(st,seed){
  parkTruck(true);
  players=[];
  if(NET.on){roster.forEach((r,i)=>{const p=makePlayer(i,-20+i*44);p.ai=r.src==='ai';p.remote=r.src==='remote';p.rid=p.remote?r.id:null;players.push(p);Composite.add(engineW.world,p.b);});nPlayers=players.length;}
- else for(let i=0;i<nPlayers;i++){const p=makePlayer(i,-20+i*50);p.ai=(com&&i===1);players.push(p);Composite.add(engineW.world,p.b);}
+ else for(let i=0;i<nPlayers;i++){const p=makePlayer(i,-20+i*50);p.ai=com?i>=1:i>=2;players.push(p);Composite.add(engineW.world,p.b);}
  players.forEach(p=>{p.guide=false;p.winch=false;p.matHold=null;});
  if(gim()==='pulley'&&!(G0()&&G0().spawn))players.forEach((p,i)=>{if(i%2===0)Body.setPosition(p.b,{x:-260-i*30,y:GY-2*FH-40});});
  phase='load';driveT=0;arriveT=0;result=null;flipT=0;driver=null;slowT=0;hiyariCd=0;engineW.timing.timeScale=1;NET.buf=[];NET.ev=[];
@@ -584,6 +584,7 @@ function release(p){if(p.grab){const o=p.grab.o;o.relBy=p;o.relT=time;o.b.collis
 function tryGrab(p){if(p.light)p.light=false;{const o0=null;}const air0=cargo.map(o=>o.b.position.y<GY-50&&Math.hypot(o.b.velocity.x,o.b.velocity.y)>3&&o.holders===0);const r0=tryGrab0(p);if(r0&&p.grab){const o=p.grab.o;if(o.dogged)dogDrop(true);
  if(phase==='load'&&o.relBy&&o.relBy!==p&&time-o.relT<2&&!air0[cargo.indexOf(o)]){o.relBy=null;bonus.jolt+=200;floatText('パス！ +¥200',o.b.position.x,o.b.position.y-50,'#ffe066');}
  if(phase==='load'&&air0[cargo.indexOf(o)]&&!onBed(o)){combo++;const v=300+100*combo;bonus.jolt+=v;floatText('空中キャッチ！'+(combo>1?combo+'連続 ':'')+'+¥'+v,o.b.position.x,o.b.position.y-60,'#ffe066',true);SFX.sel();}if(phase==='drive'&&(o.offT||0)>0.05){bonus.jolt+=300;floatText('ナイスキャッチ！ +¥300',o.b.position.x,o.b.position.y-60,'#ffe066',true);}}return r0;}
+function modeName(){return nPlayers===1?'ひとりで':com?(nPlayers===4?'COM3人と4人で':'COMと2人で'):(nPlayers===4?'2人＋COM2人で':'2人で（1台のPC）');}
 function keyName(p,k){if(touchMode&&(p.i===NET.me||!NET.on))return {g:'つかむ',p:'押す',d:'▼'}[k];if(!NET.on&&nPlayers>1&&!com&&p.i===1)return {g:'右Shift',p:'/',d:'↓'}[k];return {g:'F',p:'E',d:'S'}[k];}
 function promptFor(p){if(p.inCab||phase==='done')return '';const g=keyName(p,'g'),e=keyName(p,'p'),G1=G0();let a='',b2='';
  if(p.winch)a=g+'：やめる';else if(p.crane)a=g+'：つかむ/はなす';else if(p.matHold)a=g+'：マットを離す';else if(p.grab)a=g+'：はなす';else if(!driver&&cabZone(p))a=g+'：運転席へ';else if(grabTarget(p))a=g+'：つかむ';else if(mat&&!mat.holder&&Math.abs(p.b.position.x-mat.x)<115&&p.b.position.y>GY-70)a=g+'：マットを持つ';else if(basket&&winchZone(p))a=g+'：ロープ係';
@@ -1100,9 +1101,10 @@ function update(dt){
 }
 function camUpdate(dt){
  const ch=truck.ch;const meP=players[NET.me]||players[0];
- const nearT=phase!=='load'||players.some(p=>p.inCab||p.b.position.x>-40);
+ const humanP=p=>NET.on?p===meP:!p.ai,nearT=phase!=='load'||players.some(p=>humanP(p)&&(p.inCab||p.b.position.x>-40))||players.every(p=>p.ai||p.inCab);
  const xs=nearT?[ch.position.x-160,ch.position.x+220]:[],ys=nearT?[ch.position.y-90,ch.position.y+60]:[];
- players.forEach(p=>{if(p.inCab||(p.farT||0)>0)return;if(NET.on&&p!==meP&&(meP.inCab||Math.abs(p.b.position.x-meP.b.position.x)>420||Math.abs(p.b.position.y-meP.b.position.y)>260))return;xs.push(p.b.position.x);ys.push(p.b.position.y);});
+ players.forEach(p=>{if(p.inCab||(p.farT||0)>0||!humanP(p))return;xs.push(p.b.position.x);ys.push(p.b.position.y);});
+ {const span=a=>Math.max(...a)-Math.min(...a);players.forEach(p=>{if(p.inCab||(p.farT||0)>0||humanP(p))return;const x2=xs.concat([p.b.position.x]),y2=ys.concat([p.b.position.y]);if(!xs.length||(span(x2)+(phase==='drive'?380:240)<=W/0.62&&span(y2)+260<=H/0.62)){xs.push(p.b.position.x);ys.push(p.b.position.y);}});}
  if(!xs.length){xs.push(-200);ys.push(GY);}
  if(cat&&cat.st==='sit'&&phase==='drive'){xs.push(Math.min(cat.x+60,ch.position.x+900));ys.push(cat.y-40);}
  if(dog&&dog.st==='run'&&phase==='load'){xs.push(dog.x);ys.push(GY-30);}
@@ -1468,16 +1470,16 @@ function drawTitle(){
  else if(ok('logo'))ctx.drawImage(IMG.logo,60,20,400,185);else drawLogo(250,120);
  if(!art)txt('みんなで積んで、走って、こわさず届けろ',250,206,20,'#fff','center','800',6);
  STAGES.forEach((st,i)=>{const y=BY+i*BS;addBtn(BX,y,BW,BS-10,'',()=>goJob(st));});
- const ml=nPlayers===1?'ひとりで':com?'COMと2人で':'2人で（1台のPC）';
+ const ml=modeName();
  const MY=BY+3*BS;addBtn(art?BX:450,art?MY+52:466,art?150:170,art?44:54,'ショップ',()=>{screen='shop';uiSel=0;});
  addBtn(art?BX-250:60,art?MY:340,art?230:380,art?44:54,'★ ステージ（新）',()=>{screen='stages';uiSel=0;});
  addBtn(art?BX-250:60,art?MY+52:400,art?230:380,art?44:54,'オンライン',()=>{screen='online';uiSel=0;NET.notice='';NET.notice2='';});
  txt('所持金 ¥'+save.money.toLocaleString(),art?BX+240:535,art?MY+74:452,15,art?'#2a1a10':'#fff','center','900',art?0:4);
- addBtn(art?BX:60,art?MY:466,art?BW:380,art?44:54,'モード：'+ml,()=>{if(nPlayers===1){nPlayers=2;com=true;}else if(com){com=false;}else{nPlayers=1;com=true;}});
+ addBtn(art?BX:60,art?MY:466,art?BW:380,art?44:54,'モード：'+ml,()=>{const M=[[1,true],[2,true],[4,true],[2,false],[4,false]];let k=M.findIndex(m=>m[0]===nPlayers&&m[1]===com);k=(k+1)%M.length;nPlayers=M[k][0];com=M[k][1];});
  drawUI();
  STAGES.forEach((st,i)=>{const y=BY+i*BS,cy=y+(BS-10)/2;txt(st.name,BX+22,cy,20,'#2a1a10','left','900');ctx.fillStyle=st.lc;rr(BX+170,cy-13,86,26,13);ctx.fill();txt(st.lv,BX+213,cy+1,13,'#fff','center','900');const b=bests[st.name+'/'+nPlayers+(com?'c':'')];txt(b?'¥'+b.toLocaleString():'',BX+BW-12,cy,12,'#5a4a3a','right','800');});
  ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();txt(muted?'音×':'音',muteBtn.x+23,muteBtn.y+20,15,'#2a1a10','center','900');
- txt('オンライン協力版 試作 v0.14',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
+ txt('オンライン協力版 試作 v0.15',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
 }
 let stgPage=0;
 function drawStages(){
@@ -1517,7 +1519,7 @@ function drawJob(){
  txt('赤字はわれもの ・ 荷物の合計 ¥'+tot.toLocaleString(),W/2,y2,14,'#5a4a3a','center','800');
  if(job.order){ctx.fillStyle='#fff3cd';rr(W/2-270,y2+66,540,32,12);ctx.fill();txt('★3の条件（注文）：'+orderText(job.order),W/2,y2+82,15,'#8d5a00','center','900');}
  if(curDef)txt(curDef.desc,W/2,y2+49,15,'#1565c0','center','900');else txt('今日の道：'+((job.mods||[]).length?job.mods.map(id=>MODS.find(m=>m.id===id).name).join('・'):'ふつう'),W/2,y2+49,15,'#1565c0','center','900');
- txt((NET.on?'オンライン '+roster.length+'人で':nPlayers===1?'ひとりで':com?'COMと2人で':'2人で')+'引っ越し'+((NET.on?roster.length:nPlayers)>1?'（重い物は2人で）':'')+'　制限時間 '+loadLimitOf(job)+'秒',W/2,y2+26,17,'#2a1a10','center','900');
+ txt((NET.on?'オンライン '+roster.length+'人で':modeName())+'引っ越し'+((NET.on?roster.length:nPlayers)>1?'（重い物は2人で）':'')+'　制限時間 '+loadLimitOf(job)+'秒',W/2,y2+26,17,'#2a1a10','center','900');
  if(NET.role==='guest'){txt('ホストが依頼を選んでいます…',W/2,462,18,'#5a4a3a','center','900');addBtn(W/2+180,40,96,40,'抜ける',()=>leaveRoom());}
  else if(NET.role==='host'){addBtn(W/2-280,444,260,54,'引き受ける',()=>hostStart());addBtn(W/2-290,40,96,40,'もどる',()=>hostToLobby());if(!curDef)addBtn(W/2+20,444,260,54,'別の依頼にする',()=>{job=pickJob();sync();});}
  else{addBtn(W/2-280,444,260,54,'引き受ける',()=>startGame(stage));
