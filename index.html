@@ -149,7 +149,7 @@ const SDEFS2=[
  OLD.window,
  SD('roof','住宅街','すべり台でおろせ','屋根裏の荷物をすべり台で下ろし、下で受け止めよう',{},J('屋根裏部屋の作家さん','すべり台で下ろせばいいのよ',['box','box','bigbox','pot','lamp','chair','box','mirror'],2,NB),{base:'window'}),
  SD('garden','住宅街','花だんを守れ','花だんは板の上を歩こう。板を並べる係が大事',{},J('ガーデニング好きの奥さん','お花だけは踏まないでね！',['board','board','box','box','pot','kanyou','chair','bigbox'],1,{t:'flower',txt:'花を一度も踏まないで'})),
- SD('fence','住宅街','フェンスごしリレー','フェンスの向こうへ投げて、マットで受け止めよう',{},J('お隣と仲良しの一家','フェンスの向こうにトラックを停めてね',['box','box','bigbox','pot','chair','lamp','futon','kanyou'],1,NB)),
+ SD('fence','住宅街','フェンスごしリレー','フェンスの向こうへ投げて、マットで受け止めよう',{},J('お隣と仲良しの一家','フェンスの向こうにトラックを停めてね',['box','box','bigbox','pot','chair','lamp','futon','kanyou'],2,NB)),
  SD('guard','住宅街','番犬ポチ','番犬をなでている間に、荷物を運び出そう',{},J('番犬のいる家','ポチは荷物を持った人に吠えるの',['box','box','tv','sofa','chair','bigbox','lamp'],1,{t:'nodrop'})),
  SD('rain','住宅街','雨の日の引っ越し','段ボールはぬれるとダメ！傘係がついていこう',{},J('雨の日に引っ越す学生','よりによって雨…段ボールが心配',['box','box','box','bigbox','futon','chair','lamp'],1,{t:'nobreak',txt:'荷物をひとつもぬらさないで'},['rain'])),
  OLD.pulley,
@@ -195,6 +195,7 @@ function firstAI(f){return players.filter(q=>q.ai&&!q.inCab&&(!f||f(q)))[0];}
 function pP(p){return !!(p.inp&&p.inp.p);}
 function seg(x1,y1,x2,y2,w,c){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
 function chuteBody(x1,y1,x2,y2){const L=Math.hypot(x2-x1,y2-y1),th=Math.atan2(y2-y1,x2-x1),b=Bodies.rectangle((x1+x2)/2-Math.sin(th)*6,(y1+y2)/2+Math.cos(th)*6,L,12,{isStatic:true,friction:0.02,label:'chute',collisionFilter:{group:-3}});Body.setAngle(b,th);Composite.add(engineW.world,b);return b;}
+function chuteAssist(c){if(!c)return;const dx=c[2]-c[0],dy=c[3]-c[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,nx=uy,ny=-ux;cargo.forEach(o=>{if(o.lost||o.holders>0||o.inT)return;const b=o.b,px=b.position.x-c[0],py=b.position.y-c[1],t=(px*ux+py*uy)/L;if(t<-0.02||t>1.02)return;const d=px*nx+py*ny,half=(o.h||(CARGO[o.k]||{}).h||40)/2;if(d<-4||d>half+26)return;const va=b.velocity.x*ux+b.velocity.y*uy,want=Math.max(va,3.2);Body.setVelocity(b,{x:ux*want+nx*Math.min(0,b.velocity.x*nx+b.velocity.y*ny),y:uy*want+ny*Math.min(0,b.velocity.x*nx+b.velocity.y*ny)});if(Math.abs(b.angularVelocity)>0.05)Body.setAngularVelocity(b,b.angularVelocity*0.8);});}
 function drawChute(c){seg(c[0],c[1]+6,c[2],c[3]+6,12,'#90a4ae');seg(c[0],c[1],c[2],c[3],4,'#cfd8dc');}
 function hudMsg(t,y,col){txt(t,W/2,y||128,22,col||'#fff','center','900',6);}
 function bar(x,y,k,col){ctx.fillStyle='rgba(0,0,0,0.45)';rr(x-26,y,52,9,4);ctx.fill();ctx.fillStyle=col||'#ffd600';rr(x-26,y,52*Math.max(0,Math.min(1,k)),9,4);ctx.fill();}
@@ -205,11 +206,14 @@ G.garden={sx:760,spawn(ps){ps.forEach((p,i)=>Body.setPosition(p.b,{x:-130-i*36,y
  ai(p,st){if(phase!=='load'||p!==firstAI())return null;const b=p.b,slots=[S.bed[0]+62,S.bed[1]-62],boards=cargo.filter(o=>o.k==='board'),placed=s=>boards.some(o=>Math.abs(o.b.position.x-s)<30&&o.b.position.y>GY-30&&o.holders===0);const need=slots.filter(s=>!placed(s));if(!need.length)return null;
   if(p.grab){const o=p.grab.o;if(o.k!=='board')return null;const s=need[0];if(Math.abs(o.b.position.x-s)<16)return {l:false,r:false,j:false,g:true};return aiGo(b,s+(b.position.x-o.b.position.x));}
   const bd=boards.find(o=>o.holders===0&&!slots.some(s=>Math.abs(o.b.position.x-s)<30&&o.b.position.y>GY-30));if(!bd)return null;const tx=bd.b.position.x-70;if(Math.abs(b.position.x-tx)<12){p.face=1;return {l:false,r:false,j:false,g:true};}return aiGo(b,tx);}};
-G.fence={sx:900,mat:true,init(){S.fx=150;Composite.add(engineW.world,[Bodies.rectangle(S.fx,GY-60,16,120,{isStatic:true,label:'wall'}),Bodies.rectangle(S.fx,GY-330,16,420,{isStatic:true,label:'barrier',collisionFilter:{category:0x2000,mask:0x1000}})]);
+G.fence={sx:900,mat:true,init(){S.fx=150;S.open=0;S.fw=Bodies.rectangle(S.fx,GY-60,16,120,{isStatic:true,label:'wall'});S.fb=Bodies.rectangle(S.fx,GY-330,16,420,{isStatic:true,label:'barrier',collisionFilter:{category:0x2000,mask:0x1000}});Composite.add(engineW.world,[S.fw,S.fb]);
   players.forEach((p,i)=>{if(i%2===1)Body.setPosition(p.b,{x:240+i*24,y:GY-40});});mat.x=300;mat.min=225;mat.max=truck.rampX-330;},
- poolOk(p,o){return (p.b.position.x<S.fx)===(o.b.position.x<S.fx);},
- draw(){ctx.fillStyle='#a1887f';ctx.fillRect(S.fx-8,GY-120,16,120);for(let x=S.fx-60;x<=S.fx+60;x+=20){}ctx.fillStyle='#8d6e63';ctx.fillRect(S.fx-70,GY-118,140,8);ctx.fillRect(S.fx-70,GY-60,140,8);for(let x=S.fx-66;x<S.fx+70;x+=18)ctx.fillRect(x,GY-124,8,124);txt('フェンス',S.fx,GY-138,13,'#fff','center','900',4);},
- ai(p,st,dt){if(phase!=='load'||p.b.position.x>=S.fx)return null;const b=p.b;if(p.grab){const o=p.grab.o;if(o.b.mass>=9){return {l:false,r:false,j:false,g:true};}if(b.position.x<S.fx-80)return aiGo(b,S.fx-70);p.face=1;st.thr=(st.thr||0)+dt;if(st.thr<0.7)return {l:false,r:false,j:false,g:false,p:true};st.thr=0;return {l:false,r:false,j:false,g:false,p:false};}
+ poolOk(p,o){return S.open||(p.b.position.x<S.fx)===(o.b.position.x<S.fx);},
+ openGate(){if(S.open)return;S.open=1;Composite.remove(engineW.world,S.fb);S.fw.collisionFilter={category:1,mask:0xFFFFFFFF^0x1000,group:0};if(NET.role!=='guest'){floatText('フェンスの扉が開いた！みんなでトラックへ',S.fx,GY-170,'#ffe066',true);SFX.thud&&SFX.thud(4);}},
+ update(){if(S.open||phase!=='load'||NET.role==='guest')return;if(!cargo.some(o=>!o.lost&&!isTool(o)&&o.b.position.x<S.fx+4))G.fence.openGate();},
+ snap(){return [S.open?1:0];},apply(d){if(d[0])G.fence.openGate();},
+ draw(){ctx.fillStyle='#a1887f';ctx.fillRect(S.fx-8,GY-120,16,120);for(let x=S.fx-60;x<=S.fx+60;x+=20){}ctx.fillStyle='#8d6e63';ctx.fillRect(S.fx-70,GY-118,140,8);ctx.fillRect(S.fx-70,GY-60,140,8);for(let x=S.fx-66;x<S.fx+70;x+=18){if(S.open&&Math.abs(x+4-S.fx)<30)continue;ctx.fillRect(x,GY-124,8,124);}if(S.open){ctx.fillStyle='#8d6e63';ctx.save();ctx.translate(S.fx-30,GY);ctx.transform(0.35,-0.25,0,1,0,0);for(let k=0;k<3;k++)ctx.fillRect(k*18,-124,8,124);ctx.restore();}txt(S.open?'とびら OPEN':'フェンス',S.fx,GY-138,13,S.open?'#ffe066':'#fff','center','900',4);},
+ ai(p,st,dt){if(phase!=='load'||S.open||p.b.position.x>=S.fx)return null;const b=p.b;if(p.grab){const o=p.grab.o;if(o.b.mass>=9){return {l:false,r:false,j:false,g:true};}if(b.position.x<S.fx-80)return aiGo(b,S.fx-70);p.face=1;st.thr=(st.thr||0)+dt;if(st.thr<0.7)return {l:false,r:false,j:false,g:false,p:true};st.thr=0;return {l:false,r:false,j:false,g:false,p:false};}
   st.thr=0;const o=cargo.filter(o=>!o.lost&&!isTool(o)&&o.holders===0&&o.b.position.x<S.fx-20&&o.b.mass<9&&o.b.bounds.max.y>GY-60).sort((a,c)=>c.b.position.x-a.b.position.x)[0];if(!o)return {l:false,r:false,j:false,g:false};const tx=o.b.bounds.max.x+18;if(Math.abs(b.position.x-tx)<14){p.face=-1;return {l:false,r:false,j:false,g:true};}return aiGo(b,tx);}};
 G.guard={eHint(p){return Math.abs(p.b.position.x-(S.dx-46))<44?'なでる（長押し）':'';},sx:760,init(){S.dx=-20;S.calm=0;S.cd=0;},useP(p,inp){if(Math.abs(p.b.position.x-(S.dx-46))<44&&p.gr&&inp.p){S.calm=1.0;p.pet=true;return true;}p.pet=false;return false;},
  update(dt){S.calm-=dt;S.cd-=dt;if(phase!=='load'||S.calm>0||S.cd>0)return;const v=players.find(q=>q.grab&&!q.inCab&&Math.abs(q.b.position.x-S.dx)<75&&q.b.position.y>GY-130);if(v){S.cd=1.3;const o=v.grab.o;release(v);v.stun=0.7;Body.setVelocity(o.b,{x:(o.b.position.x<S.dx?-4:4),y:-3});floatText('ワンワン！',S.dx,GY-90,'#ff8a80',true);SFX.thud(6);}},
@@ -1078,7 +1082,7 @@ function update(dt){
  if(phase==='drive'){const ch0=truck.ch;
   jolts.forEach(j=>{if(!j.passed&&ch0.position.x>j.x+30){j.passed=true;const n=players.filter(q=>q.press).length;if(n){const v=400*n;bonus.jolt+=v;floatText('せーの！ナイス押さえ +¥'+v,ch0.position.x,ch0.position.y-170,'#ffe066',true);SFX.sel();}}});
   if(job.order&&job.order.t==='up')cargo.forEach(o=>{if(o.k!==job.order.k||o.lost||o.tilted)return;let d=o.b.angle-ch0.angle;d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>0.9){o.tilted=true;floatText(CARGO[o.k].name+'が倒れた！（注文失敗）',o.b.position.x,o.b.position.y-60,'#ff8a80',true);}});}
- updateHap(dt);updateStage(dt);{const g=G0();if(g&&g.update)g.update(dt);}
+ updateHap(dt);updateStage(dt);{const g=G0();if(g&&g.update)g.update(dt);if(S.ch&&phase==='load'&&(gim()==='window'||curDef.gim==='seesaw'))chuteAssist(S.ch);}
  cargo.forEach(o=>{o.holders=players.filter(p=>p.grab&&p.grab.o===o).length;});
  players.forEach(p=>{if(!p.grab)return;const o=p.grab.o;if(o.lost){release(p);return;}p.grab.c.stiffness=o.holders>=needOf(o)?0.2:0.01;});
  let gas=false,brake=false;if(driver&&driver.drive){gas=driver.drive.gas;brake=driver.drive.brake;}
@@ -1507,7 +1511,7 @@ function drawTitle(){
  drawUI();
  STAGES.forEach((st,i)=>{const y=BY+i*BS,cy=y+(BS-10)/2;txt(st.name,BX+22,cy,20,'#2a1a10','left','900');ctx.fillStyle=st.lc;rr(BX+170,cy-13,86,26,13);ctx.fill();txt(st.lv,BX+213,cy+1,13,'#fff','center','900');const b=bests[st.name+'/'+nPlayers+(com?'c':'')];txt(b?'¥'+b.toLocaleString():'',BX+BW-12,cy,12,'#5a4a3a','right','800');});
  if(imOk('i_sound')){ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();ctx.save();if(muted)ctx.globalAlpha=0.45;ico('i_sound',muteBtn.x+23,muteBtn.y+19,15);ctx.restore();if(muted){ctx.strokeStyle='#e53935';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(muteBtn.x+10,muteBtn.y+8);ctx.lineTo(muteBtn.x+36,muteBtn.y+30);ctx.stroke();ctx.lineCap='butt';}}else{ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();txt(muted?'音×':'音',muteBtn.x+23,muteBtn.y+20,15,'#2a1a10','center','900');}
- txt('オンライン協力版 試作 v0.17',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
+ txt('オンライン協力版 試作 v0.18',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
 }
 let stgPage=0;
 function drawStages(){
@@ -1633,7 +1637,7 @@ let last=performance.now();
 function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 {const m=location.search.match(/[?&]room=([A-Za-z0-9]{4})/);if(m){let n=0;const t=setInterval(()=>{if(netAvail()||++n>40){clearInterval(t);joinRoom(m[1]);}},150);}}
-window.__mhk={NET,get players(){return players},get screen(){return screen},get roster(){return roster},get phase(){return phase},joinRoom,hostRoom,quickMatch,get cargo(){return cargo},get truck(){return truck},get driver(){return driver},cabDoor,dbg:{finish:f=>finish(!!f),basket:()=>basket&&[Math.round(basket.y),basket.top,basket.bot],matx:()=>mat&&mat.x,park:()=>park,pd:()=>park&&Math.round(park.w-bedPoint(240,0).x),SDEFS,goStage,ferry:()=>ferry&&[ferry.st,Math.round(ferry.b.position.x)],dog:()=>dog&&[dog.st,Math.round(dog.x),dog.o?[dog.o.k,Math.round(dog.o.b.position.x),Math.round(dog.o.b.position.y),dog.o.b.isSensor]:0],forceDog:()=>{dog={st:"wait",at:loadT+1,x:1200,face:-1};},bonus:()=>bonus,jolts:()=>jolts,cat:()=>cat&&cat.st,forceCat:()=>{const cx=truck.ch.position.x+1500;cat={st:"wait",x:cx,y:groundY(cx),t:0};},jn:()=>!!joltNear(),onTruckArea,toLocal,hostStart,sync,startGame,STAGES,enterCab,pickJob,setJob:v=>{job=v;},setN:(n,c)=>{nPlayers=n;com=c;},get road(){return road}}};
+window.__mhk={NET,get S(){return S},GY,get players(){return players},get screen(){return screen},get roster(){return roster},get phase(){return phase},joinRoom,hostRoom,quickMatch,get cargo(){return cargo},get truck(){return truck},get driver(){return driver},cabDoor,dbg:{finish:f=>finish(!!f),basket:()=>basket&&[Math.round(basket.y),basket.top,basket.bot],matx:()=>mat&&mat.x,park:()=>park,pd:()=>park&&Math.round(park.w-bedPoint(240,0).x),SDEFS,goStage,ferry:()=>ferry&&[ferry.st,Math.round(ferry.b.position.x)],dog:()=>dog&&[dog.st,Math.round(dog.x),dog.o?[dog.o.k,Math.round(dog.o.b.position.x),Math.round(dog.o.b.position.y),dog.o.b.isSensor]:0],forceDog:()=>{dog={st:"wait",at:loadT+1,x:1200,face:-1};},bonus:()=>bonus,jolts:()=>jolts,cat:()=>cat&&cat.st,forceCat:()=>{const cx=truck.ch.position.x+1500;cat={st:"wait",x:cx,y:groundY(cx),t:0};},jn:()=>!!joltNear(),onTruckArea,toLocal,hostStart,sync,startGame,STAGES,enterCab,pickJob,setJob:v=>{job=v;},setN:(n,c)=>{nPlayers=n;com=c;},get road(){return road}}};
 }
 }
 </script>
