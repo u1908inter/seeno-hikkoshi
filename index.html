@@ -452,8 +452,8 @@ function aiInput(p,dt){
      const ready=!busy&&(hus.length===0||hus.every(q=>q.inCab||(q.onTruck&&!q.grab)));
      st.idleT=(st.idleT||0)+dt;
      if(ready)st.driveT+=dt;else st.driveT=0;
-     const d=cabDoor();tx=d.x-10;
-     if((st.driveT>1.2||(!busy&&st.idleT>12))&&nearCab(p))press();
+     const d=cabDoor();tx=d.x-10;if(!cargo.every(o=>o.lost||onBed(o))&&!(st.driveT>0)){tx=mat?mat.x:basket?basket.x-80:tx;}
+     const allIn=cargo.every(o=>o.lost||onBed(o));if((st.driveT>1.2||(!busy&&allIn&&st.idleT>12))&&nearCab(p))press();
     }else st.tgt=null;
    }
   }
