@@ -440,6 +440,28 @@ function gotNice(from){prof.nice++;saveProf();if(roster[NET.me])roster[NET.me].p
 function handleNice(from,to){const r=roster[to],fr=roster[from];if(!r||r.src==='ai'||from===to)return;const fn=(fr&&fr.pf&&fr.pf.n)||('P'+(from+1));if(r.pf)r.pf.nice=(r.pf.nice||0)+1;
  if(to===NET.me)gotNice(fn);else{const c=NET.conns.find(q=>q.peer===r.id);if(c)try{c.send({t:'gotnice',from:fn});}catch(e){}}sync();}
 function sendNice(to){if(!result)return;result.nc=result.nc||{};if(result.nc[to])return;result.nc[to]=1;if(NET.role==='guest'){try{NET.host.send({t:'nice',to});}catch(e){}}else handleNice(NET.me,to);}
+// ===== 試合（お題と勝敗）=====
+const MMODE={star:'★チャレンジ',money:'売上ノルマ',zero:'割れゼロ'};
+function starGoal(n){return n===1?2:Math.round(n*3*0.67);}
+function goalText(m){return m.mode==='star'?'★を合計'+starGoal(m.n)+'つ以上':m.mode==='money'?'売上を荷物の値段の100%以上に':'ひとつも割らず・落とさず・横転せず';}
+function newMatch(){const n=NET.pubRoom?1:NET.mSet.n,md=NET.pubRoom||NET.mSet.mode==='rand'?['star','money','zero'][Math.floor(Math.random()*3)]:NET.mSet.mode;NET.match={mode:md,n,i:0,stars:0,sum:0,val:0,bad:0,flip:0,pts:{},over:false};}
+function mtInfo(){const m=NET.match;return m?{mode:m.mode,n:m.n,i:m.i,g:goalText(m)}:null;}
+function updateMatch(r){const m=NET.match;if(!m)return;m.stars+=r.stars||0;m.sum+=r.sum||0;m.val+=r.total||0;m.bad+=(r.brN||0)+(r.lsN||0);if(r.flipped)m.flip++;
+ (r.ps||[]).forEach((q,i)=>{const id=roster[i]&&roster[i].src!=='ai'?roster[i].id:'ai'+i;m.pts[id]=(m.pts[id]||0)+q[0]*10+q[1]*15+q[2]*2;});
+ const ratio=m.val?m.sum/m.val:0,zeroFail=m.mode==='zero'&&(m.bad>0||m.flip>0);
+ m.over=m.i>=m.n||zeroFail;
+ let mv=null;roster.forEach((rr2,i)=>{if(rr2.src==='ai')return;const pv=m.pts[rr2.id]||0;if(!mv||pv>mv[1])mv=[i,pv];});
+ const win=m.mode==='star'?m.stars>=starGoal(m.n):m.mode==='money'?ratio>=1:!(m.bad>0||m.flip>0);
+ const great=m.mode==='star'?m.stars>=Math.round(m.n*3*0.9):m.mode==='money'?ratio>=1.3:win;
+ r.match={mode:m.mode,n:m.n,i:m.i,stars:m.stars,goal:starGoal(m.n),ratio:Math.round(ratio*100),bad:m.bad,over:m.over,win:m.over?win:null,great:m.over&&great,mvp:mv&&mv[1]>0?[mv[0],pname(mv[0]),mv[1]]:null,g:goalText(m)};}
+function drawMatchBox(mt){if(!mt)return;const X=14,Y=100,Wd=230;panel(X,Y,Wd,mt.over?212:150,18);
+ txt('お題：'+MMODE[mt.mode],X+Wd/2,Y+22,15,'#8d5a00','center','900');txt(mt.n>1?mt.i+' / '+mt.n+' 現場':'1現場勝負',X+Wd/2,Y+44,13,'#5a4a3a','center','800');
+ txtMax=Wd-16;txt(mt.g,X+Wd/2,Y+66,12,'#5a4a3a','center','800');txtMax=0;
+ const prog=mt.mode==='star'?'★ '+mt.stars+' / '+mt.goal:mt.mode==='money'?'売上 '+mt.ratio+'%':(mt.bad?'割れ・落下 '+mt.bad+'個':mt.over?'無傷で完走！':'いまのところ無傷！');
+ txt(prog,X+Wd/2,Y+98,22,'#e65100','center','900');
+ if(!mt.over){txt('つづく…',X+Wd/2,Y+130,13,'#5a4a3a','center','800');return;}
+ txt(mt.win?(mt.great&&mt.mode!=='zero'?'大成功！':'成功！'):'失敗…',X+Wd/2,Y+140,30,mt.win?'#e53935':'#546e7a','center','900',mt.win?5:0);
+ if(mt.mvp){ico('i_star',X+30,Y+184,12);txt('MVP '+mt.mvp[1],X+Wd/2+10,Y+184,15,'#d81b60','center','900');}}
 function drawBadge(pf,x,y,sz){const t=profTitle(pf);ctx.font='900 '+sz+'px '+FF;const s='Lv'+pf.lv,w=ctx.measureText(s).width+10;ctx.fillStyle=t[1];rr(x-w/2,y-sz*0.7,w,sz*1.4,sz*0.7);ctx.fill();txt(s,x,y+1,sz,'#fff','center','900');}
 function nextCareer(d){let [di,ji]=d.career;ji++;if(ji>2){ji=0;di++;}if(di>=CAREER.length||!careerOpen(di)){carPage=Math.min(CAREER.length-1,d.career[0]+(careerOpen(Math.min(CAREER.length-1,d.career[0]+1))?1:0));screen='career';uiSel=0;result=null;engine(false,0);return;}result=null;engine(false,0);goStage(careerDef(di,ji));}
 
@@ -932,12 +954,12 @@ const USEBC=/[?&]bc=1/.test(location.search);
 addEventListener('pagehide',()=>{const p=NET.peer;NET.role=null;NET.on=false;try{p&&p.destroy();}catch(e){}});
 function mkPeer(id){if(USEBC)return new FakePeer(id);return id?new window.Peer(id,{debug:0}):new window.Peer({debug:0});}
 function netAvail(){return USEBC||!!window.Peer;}
-const NET={on:false,role:null,me:0,peer:null,pub:null,conns:[],code:'',pubRoom:false,status:'',notice:'',course:-1,noPush:false,coms:1,host:null,
+const NET={mSet:{n:3,mode:'rand'},match:null,mt:null,on:false,role:null,me:0,peer:null,pub:null,conns:[],code:'',pubRoom:false,status:'',notice:'',course:-1,noPush:false,coms:1,host:null,
  sendT:0,inT:0,lastIn:'',cnt:{g:0,j:0,p:0},prev:{g:false,j:false,p:false},buf:[],ev:[],seq:0,stamp:false};
 let roster=[];
 function newCode(){let s='';for(let i=0;i<4;i++)s+=ROOMCH[Math.floor(Math.random()*ROOMCH.length)];return s;}
 function netReset(){const a=NET.peer,b=NET.pub;
- Object.assign(NET,{on:false,role:null,me:0,peer:null,pub:null,conns:[],code:'',host:null,buf:[],ev:[]});roster=[];upg=save.up;
+ Object.assign(NET,{match:null,mt:null,on:false,role:null,me:0,peer:null,pub:null,conns:[],code:'',host:null,buf:[],ev:[]});roster=[];upg=save.up;
  try{a&&a.destroy();}catch(e){}try{b&&b.destroy();}catch(e){}}
 function bcast(m,except){NET.conns.forEach(c=>{if(c!==except&&c.open)try{c.send(m);}catch(e){}});}
 function humans(){return roster.filter(r=>r.src!=='ai').length;}
@@ -966,7 +988,7 @@ function hostConn(c){
    if(screen==='game'){const k=(!result&&(phase==='load'||phase==='drive'))?aiSlot():-1;
     if(humans()>=4||k<0){c.send({t:'no',why:humans()>=4?'満員です':'いま引っ越し中です（もうすぐ終わります）'});setTimeout(()=>c.close(),300);return;}
     NET.conns.push(c);c.rid=c.peer;roster[k]={id:c.peer,src:'remote',pf};const pl=players[k];if(pl){pl.ai=false;pl.remote=true;pl.rid=c.peer;pl.net={};pl.lastC=null;floatText((pf?pf.n:'だれか')+' が参加！',pl.b.position.x,pl.b.position.y-100,'#ffe066',true);}
-    c.send({t:'S',seed:NET.seed,job,si:STAGES.indexOf(stage),sd:curDef?curDef.id:null,roster:rosterOut(),up:save.up,noPush:NET.noPush,mid:true});SFX.sel();sync();return;}
+    c.send({t:'S',mt:NET.mt,seed:NET.seed,job,si:STAGES.indexOf(stage),sd:curDef?curDef.id:null,roster:rosterOut(),up:save.up,noPush:NET.noPush,mid:true});SFX.sel();sync();return;}
    if(humans()>=4){c.send({t:'no',why:'満員です'});setTimeout(()=>c.close(),300);return;}
    NET.conns.push(c);c.rid=c.peer;
    const ai=roster.findIndex(r=>r.src==='ai');if(ai>=0)roster.splice(ai,1);
@@ -991,14 +1013,15 @@ function fillComs(){let ai=roster.filter(r=>r.src==='ai').length;const want=Math
  while(ai<want){roster.push({id:'ai'+Math.random(),src:'ai'});ai++;}
  while(ai>want){const k=roster.map(r=>r.src).lastIndexOf('ai');roster.splice(k,1);ai--;}}
 function sync(){if(NET.role!=='host')return;fillComs();
- bcast({t:'V',at:NET.pubRoom?Math.ceil(NET.autoT||0):0,screen:screen==='game'?'game':screen==='job'?'job':'lobby',roster:rosterOut(),course:NET.course,noPush:NET.noPush,coms:NET.coms,pub:NET.pubRoom,code:NET.code,job,si:STAGES.indexOf(stage),sd:curDef?curDef.id:null});}
+ bcast({t:'V',ms:NET.mSet,at:NET.pubRoom?Math.ceil(NET.autoT||0):0,screen:screen==='game'?'game':screen==='job'?'job':'lobby',roster:rosterOut(),course:NET.course,noPush:NET.noPush,coms:NET.coms,pub:NET.pubRoom,code:NET.code,job,si:STAGES.indexOf(stage),sd:curDef?curDef.id:null});}
 function hostStart(again){
+ if(!NET.match||NET.match.over)newMatch();NET.match.i++;
  if(NET.course===-1){if(!curDef)curDef=pickDef();stage=curDef.course;}else if(NET.course>=STAGES.length){curDef=SDEFS[NET.course-STAGES.length];stage=curDef.course;}else{curDef=null;stage=STAGES[NET.course]||stage;}fillComs();if(roster.length<1)return;
  const seed=(Math.random()*2**31)|0;upg=save.up;
- NET.seed=seed;NET.autoT=20;bcast({t:'S',seed,job,si:STAGES.indexOf(stage),sd:curDef?curDef.id:null,roster:rosterOut(),up:save.up,noPush:NET.noPush});
+ NET.seed=seed;NET.autoT=20;NET.mt=mtInfo();bcast({t:'S',mt:NET.mt,seed,job,si:STAGES.indexOf(stage),sd:curDef?curDef.id:null,roster:rosterOut(),up:save.up,noPush:NET.noPush});
  startGame(stage,seed);
 }
-function hostToLobby(){NET.autoT=20;screen='lobby';uiSel=0;result=null;engine(false,0);if(NET.pubRoom&&!NET.pub)claimPub(0,Math.floor(Math.random()*PUBN));sync();}
+function hostToLobby(){NET.autoT=20;NET.match=null;screen='lobby';uiSel=0;result=null;engine(false,0);if(NET.pubRoom&&!NET.pub)claimPub(0,Math.floor(Math.random()*PUBN));sync();}
 function hostToJob(newJob){if(NET.course===-1){if(newJob||!curDef)curDef=pickDef();stage=curDef.course;job=defJob(curDef);screen='job';uiSel=0;result=null;engine(false,0);sync();return;}if(NET.course>=STAGES.length){curDef=SDEFS[NET.course-STAGES.length];stage=curDef.course;job=defJob(curDef);}else{curDef=null;if(newJob)job=pickJob();stage=STAGES[NET.course];}screen='job';uiSel=0;result=null;engine(false,0);sync();}
 const R1=v=>Math.round(v*10)/10,R3=v=>Math.round(v*1000)/1000;
 function snap(){
@@ -1055,11 +1078,11 @@ function guestMsg(m){if(!m||typeof m!=='object')return;
  if(m.t==='no'){NET.notice=m.why||'入れませんでした';leaveRoom(true);return;}
  if(m.t==='k'){NET.notice='ホストに部屋から外されました';leaveRoom(true);return;}
  if(m.t==='closed'){NET.notice='ホストが部屋をとじました';leaveRoom(true);return;}
- if(m.t==='V'){roster=m.roster;NET.autoT=m.at||0;NET.me=Math.max(0,roster.findIndex(r=>r.id===NET.peer.id));NET.course=m.course;NET.noPush=m.noPush;NET.coms=m.coms;NET.pubRoom=m.pub;job=m.job;curDef=m.sd?SDEFS.find(d=>d.id===m.sd)||null:null;stage=curDef?curDef.course:(STAGES[m.si]||stage);
+ if(m.t==='V'){roster=m.roster;NET.autoT=m.at||0;if(m.ms)NET.mSet=m.ms;NET.me=Math.max(0,roster.findIndex(r=>r.id===NET.peer.id));NET.course=m.course;NET.noPush=m.noPush;NET.coms=m.coms;NET.pubRoom=m.pub;job=m.job;curDef=m.sd?SDEFS.find(d=>d.id===m.sd)||null:null;stage=curDef?curDef.course:(STAGES[m.si]||stage);
   if(m.screen==='lobby'){if(screen!=='lobby'){screen='lobby';uiSel=0;result=null;engine(false,0);}}
   else if(m.screen==='job'){if(screen!=='job'){screen='job';uiSel=0;result=null;engine(false,0);}}
   return;}
- if(m.t==='S'){roster=m.roster;NET.me=Math.max(0,roster.findIndex(r=>r.id===NET.peer.id));job=m.job;curDef=m.sd?SDEFS.find(d=>d.id===m.sd)||null:null;stage=curDef?curDef.course:STAGES[m.si];upg=m.up||{};NET.noPush=m.noPush;NET.buf=[];startGame(stage,m.seed);return;}
+ if(m.t==='S'){roster=m.roster;NET.mt=m.mt||null;NET.me=Math.max(0,roster.findIndex(r=>r.id===NET.peer.id));job=m.job;curDef=m.sd?SDEFS.find(d=>d.id===m.sd)||null:null;stage=curDef?curDef.course:STAGES[m.si];upg=m.up||{};NET.noPush=m.noPush;NET.buf=[];startGame(stage,m.seed);return;}
  if(m.t==='s'){if(screen!=='game')return;m.rt=performance.now();NET.buf.push(m);if(NET.buf.length>12)NET.buf.shift();
   (m.ev||[]).forEach(e=>{if(e[0]==='f')floats.push({s:e[1],x:e[2],y:e[3],t:1.3,col:e[4],big:e[5]});else if(e[0]==='x'){const f=SFX0[e[1]];if(f)f(e[2]);}
    else if(e[0]==='pt')for(let i=0;i<12;i++)particles.push({x:e[1],y:e[2],vx:rnd(-200,200),vy:rnd(-260,-60),life:0.7,max:0.7,c:e[3],s:rnd(2,4)});
@@ -1169,7 +1192,7 @@ function updateStage(dt){
 function update(dt){
  time+=dt;roleT=Math.max(0,roleT-dt);if(NET.toast){NET.toast.t-=dt;if(NET.toast.t<=0)NET.toast=null;}
  if(NET.on&&NET.pubRoom&&(screen==='lobby'||screen==='job')&&NET.autoT>0){NET.autoT-=dt;if(NET.role==='host'&&NET.autoT<=0){NET.autoT=20;if(screen==='lobby')hostToJob(true);hostStart();}}
- if(NET.role==='host'&&NET.pubRoom&&screen==='game'&&result){NET.resT=(NET.resT||0)+dt;if(NET.resT>15){NET.resT=0;hostToJob(true);hostStart();}}else NET.resT=0;padMenu();hbT-=dt;if(hbT<=0){hbT=1;netWatch();if(NET.role==='guest'&&screen!=='game'&&NET.host)try{NET.host.send({t:'hb'});}catch(e){}}
+ if(NET.role==='host'&&NET.pubRoom&&screen==='game'&&result){NET.resT=(NET.resT||0)+dt;if(NET.resT>15){NET.resT=0;if(NET.match&&NET.match.over)NET.match=null;hostToJob(true);hostStart();}}else NET.resT=0;padMenu();hbT-=dt;if(hbT<=0){hbT=1;netWatch();if(NET.role==='guest'&&screen!=='game'&&NET.host)try{NET.host.send({t:'hb'});}catch(e){}}
  floats.forEach(f=>{f.t-=dt;f.y-=30*dt;});floats=floats.filter(f=>f.t>0);
  particles.forEach(q=>{q.life-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=600*dt;});particles=particles.filter(q=>q.life>0);
  shake=Math.max(0,shake-dt);
@@ -1248,9 +1271,9 @@ function finish(flipped){
  const earn=flipped?0:sum;save.money+=earn;persist();
  const pay=NET.on?Math.round(earn*PAYR):0;if(pay)addPay(pay);
  players.forEach(q=>{if(!q.st)q.st={carry:0,catch:0,press:0};});if(!flipped)cargo.forEach(o=>{if(!isTool(o)&&!o.lost&&!o.broken&&o.lastBy!=null&&players[o.lastBy])players[o.lastBy].st.carry++;});
- result={ps:players.map(q=>[q.st.carry,q.st.catch,q.st.press]),val,okN,brN,lsN,tb,sum,stars,flipped,nb,t:0,n:cargo.length,earn,pay,loadB,late,jolt:Math.round(bonus.jolt*rv),hap:bonus.hap,orderOk,orderB,lt:Math.round(lt)};
+ result={total,ps:players.map(q=>[q.st.carry,q.st.catch,q.st.press]),val,okN,brN,lsN,tb,sum,stars,flipped,nb,t:0,n:cargo.length,earn,pay,loadB,late,jolt:Math.round(bonus.jolt*rv),hap:bonus.hap,orderOk,orderB,lt:Math.round(lt)};
  if(curDef&&NET.role!=='guest'){save.stg=save.stg||{};save.stg[curDef.id]=Math.max(save.stg[curDef.id]||0,stars);persist();}
- if(NET.role==='host'){bcast(snap());bcast({t:'R',r:Object.assign({},result,{sink:sinkT>0})});addMyStats(result);}
+ if(NET.role==='host'){updateMatch(result);bcast(snap());bcast({t:'R',r:Object.assign({},result,{sink:sinkT>0})});addMyStats(result);}
  if(!flipped)SFX.win();else SFX.lost();
 }
 
@@ -1541,9 +1564,10 @@ function drawHUD(){
   if(NET.on){ctx.fillStyle=NET.stamp?'#ffd23f':'rgba(255,255,255,0.85)';rr(stampBtn.x,stampBtn.y,stampBtn.w,stampBtn.h,12);ctx.fill();txt('💬',stampBtn.x+22,stampBtn.y+23,20,'#2a1a10','center','900');
    if(NET.stamp)stampsNow().forEach((s2,i)=>{const b=stampRect(i);ctx.fillStyle='rgba(255,255,255,0.95)';rr(b.x,b.y,b.w,b.h,14);ctx.fill();txt((i+1)+' '+s2,b.x+b.w/2,b.y+b.h/2,16,'#2a1a10','center','900');});}}
  if(!result){const g=G0();if(g&&g.hud)g.hud();}
- if(!result&&roleT>0&&players.length>1){const meI=NET.on?NET.me:0,pm=players[meI];if(pm&&pm.role){const a=Math.min(1,roleT,(4.5-roleT)*4);ctx.save();ctx.globalAlpha=a;panel(W/2-230,150,460,92,18,'#fff3cd');
+ if(!result&&roleT>0&&players.length>1){const meI=NET.on?NET.me:0,pm=players[meI];if(pm&&pm.role){const a=Math.min(1,roleT,(4.5-roleT)*4);ctx.save();ctx.globalAlpha=a;panel(W/2-230,150,460,92,18);
   txt('あなたの役割',W/2,172,14,'#8d5a00','center','900');txt(pm.role[0],W/2,200,30,'#e65100','center','900');txt(pm.role[1],W/2,228,14,'#5a4a3a','center','800');
   if(!NET.on&&!com&&nPlayers>1&&players[1]&&players[1].role)txt('P2：'+players[1].role[0],W/2,256,14,'#fff','center','900',4);ctx.restore();}}
+ if(!result&&NET.on&&NET.mt&&roleT>0){const mt=NET.mt,a=Math.min(1,roleT);ctx.save();ctx.globalAlpha=a;panel(W/2-230,252,460,56,16,'#ffffff');txt('お題：'+MMODE[mt.mode]+'（'+(mt.n>1?mt.i+'/'+mt.n+'現場':'1現場勝負')+'）',W/2,270,16,'#e65100','center','900');txt(mt.g,W/2,292,13,'#5a4a3a','center','800');ctx.restore();}
  if(result)drawResult();
  if(NET.toast){const a=Math.min(1,NET.toast.t);ctx.save();ctx.globalAlpha=a;panel(W/2-220,8,440,40,16,'#fff3cd');ico('i_face',W/2-196,28,15);txt(NET.toast.s,W/2+10,29,15,'#d81b60','center','900');ctx.restore();}
 }
@@ -1587,13 +1611,15 @@ function drawResult(){
  txt(job.who+'「'+(result.flipped?'えっ…荷物は…？':['ひどい…','うーん、まあまあかな','ありがとう！助かりました','完璧！また頼みます！'][result.stars])+'」',W/2,160+0,15,'#5a4a3a','center','800');
  if(result.nb)txt('ベスト更新！',W/2-160,404,15,'#e08a00','center','900');
  if(NET.role==='guest'){txt('ホストの操作を待っています',W/2-40,452,16,'#5a4a3a','center','900');addBtn(W/2+130,428,110,48,'抜ける',()=>leaveRoom());}
+ if(NET.on)drawMatchBox(result.match);
  if(NET.on){const others=roster.map((r,i)=>[r,i]).filter(([r,i])=>i!==NET.me&&r.src!=='ai');if(others.length){const X=W/2+272,Y0=60;panel(X,Y0,196,40+others.length*84,18);txt('ナイスを送ろう',X+98,Y0+20,14,'#d81b60','center','900');
    others.forEach(([r,i],k)=>{const y=Y0+44+k*84,pf=r.pf||{n:'P'+(i+1),lv:1,nice:0};drawBadge(pf,X+30,y+14,11);txt(pf.n,X+60,y+14,13,'#2a1a10','left','900');const st=result.ps&&result.ps[i];if(st)txt('運んだ'+st[0]+'・キャッチ'+st[1],X+16,y+34,11,'#5a4a3a','left','800');
     const sent=result.nc&&result.nc[i];if(sent)txt('♥ 送った！',X+98,y+62,14,'#d81b60','center','900');else addBtn(X+30,y+44,136,34,'ナイス♥',()=>sendNice(i));});}
-  const me=result.ps&&result.ps[NET.me];if(me)txt('あなた：運んだ '+me[0]+'・キャッチ '+me[1]+'・押さえ '+me[2],W/2,486,13,'#1565c0','center','900');
+  const me=result.ps&&result.ps[NET.me];if(me)txt('あなた：運んだ '+me[0]+'・キャッチ '+me[1]+'・押さえ '+me[2],W/2,516,13,'#1565c0','center','900');
   if(NET.pubRoom)txt('あと'+Math.max(0,Math.ceil(15-(NET.role==='host'?(NET.resT||0):result.t)))+'秒で次の現場へ',W/2+180,24,13,'#fff','center','900',4);}
- else if(NET.role==='host'){addBtn(W/2-250,424,160,58,'もういちど',()=>hostStart());addBtn(W/2-80,424,160,58,'次の依頼へ',()=>hostToJob(true));addBtn(W/2+90,424,160,58,'ロビーへ',()=>hostToLobby());}
- else{addBtn(W/2-240,424,230,58,'もういちど',()=>startGame(stage));
+ if(NET.role==='host'){const mt=result.match;if(mt&&!mt.over)addBtn(W/2-240,424,280,58,'次の現場へ（'+(mt.i+1)+'/'+mt.n+'）',()=>{hostToJob(true);hostStart();});else addBtn(W/2-240,424,280,58,NET.pubRoom?'次の勝負へ':'もう一試合',()=>{NET.match=null;hostToJob(true);hostStart();});
+  addBtn(W/2+60,424,180,58,'ロビーへ',()=>{NET.match=null;hostToLobby();});}
+ if(!NET.on){addBtn(W/2-240,424,230,58,'もういちど',()=>startGame(stage));
  addBtn(W/2+10,424,230,58,curDef?(curDef.career?'次の仕事へ':'ステージ選択へ'):'次の依頼へ',()=>{if(curDef&&curDef.career){nextCareer(curDef);return;}if(curDef){screen='stages';uiSel=0;result=null;engine(false,0);}else goJob(stage);});}
  drawUI();
 }
@@ -1628,7 +1654,7 @@ function drawTitle(){
  drawUI();
  STAGES.forEach((st,i)=>{const y=BY+i*BS,cy=y+(BS-10)/2;txt(st.name,BX+22,cy,20,'#2a1a10','left','900');ctx.fillStyle=st.lc;rr(BX+170,cy-13,86,26,13);ctx.fill();txt(st.lv,BX+213,cy+1,13,'#fff','center','900');const b=bests[st.name+'/'+nPlayers+(com?'c':'')];txt(b?'¥'+b.toLocaleString():'',BX+BW-12,cy,12,'#5a4a3a','right','800');});
  if(imOk('i_sound')){ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();ctx.save();if(muted)ctx.globalAlpha=0.45;ico('i_sound',muteBtn.x+23,muteBtn.y+19,15);ctx.restore();if(muted){ctx.strokeStyle='#e53935';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(muteBtn.x+10,muteBtn.y+8);ctx.lineTo(muteBtn.x+36,muteBtn.y+30);ctx.stroke();ctx.lineCap='butt';}}else{ctx.fillStyle='rgba(255,255,255,0.85)';rr(muteBtn.x,muteBtn.y,muteBtn.w,muteBtn.h,10);ctx.fill();txt(muted?'音×':'音',muteBtn.x+23,muteBtn.y+20,15,'#2a1a10','center','900');}
- txt('オンライン協力版 試作 v0.19',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
+ txt('オンライン協力版 試作 v0.20',art?16:W-16,H-12,12,'rgba(255,255,255,0.95)',art?'left':'right','800',art?3:0);
 }
 let stgPage=0;
 function drawStages(){
@@ -1749,7 +1775,8 @@ function drawLobby(){
    }
   else txt('あき',x+72,y+76,16,'#aaa','center','900');}
  if(host){
-  addBtn(W/2-310,284,60,48,'◀',()=>{NET.course=NET.course<=-1?courseCount()-1:NET.course-1;sync();});addBtn(W/2-244,284,554,48,'コース：'+courseName(NET.course),()=>{NET.course=NET.course>=courseCount()-1?-1:NET.course+1;sync();});
+  addBtn(W/2-310,284,60,48,'◀',()=>{NET.course=NET.course<=-1?courseCount()-1:NET.course-1;sync();});if(!NET.pubRoom){addBtn(W/2+26,284,124,48,NET.mSet.n+'現場',()=>{NET.mSet.n=NET.mSet.n===3?5:3;sync();});addBtn(W/2+156,284,154,48,'お題：'+(NET.mSet.mode==='rand'?'おまかせ':MMODE[NET.mSet.mode]),()=>{const M=['rand','star','money','zero'];NET.mSet.mode=M[(M.indexOf(NET.mSet.mode)+1)%M.length];sync();});}
+  addBtn(W/2-244,284,NET.pubRoom?554:264,48,(NET.pubRoom?'コース：':'')+courseName(NET.course),()=>{NET.course=NET.course>=courseCount()-1?-1:NET.course+1;sync();});
   addBtn(W/2-310,344,200,46,'押す：'+(NET.noPush?'なし':'あり'),()=>{NET.noPush=!NET.noPush;sync();});
   addBtn(W/2-100,344,200,46,'COM：'+Math.min(NET.coms,4-humans())+'人',()=>{NET.coms=(Math.min(NET.coms,4-humans())+1)%(5-humans());sync();});
   addBtn(W/2+110,344,200,46,navigator.share?'招待を送る':'招待リンクをコピー',()=>invite());
@@ -1757,7 +1784,7 @@ function drawLobby(){
   addBtn(W/2+10,412,300,60,'部屋をとじる',()=>leaveRoom());
   if(NET.inviteMsg)txt(NET.inviteMsg,W/2+210,400,12,'#2e7d32','center','800');
  }else{
-  txt('コース：'+courseName(NET.course)+'　押す：'+(NET.noPush?'なし':'あり'),W/2,306,17,'#2a1a10','center','900');
+  txt('コース：'+courseName(NET.course)+'　押す：'+(NET.noPush?'なし':'あり'),W/2,300,17,'#2a1a10','center','900');txt(NET.pubRoom?'1現場勝負（お題はランダム）':'試合：'+NET.mSet.n+'現場　お題：'+(NET.mSet.mode==='rand'?'おまかせ':MMODE[NET.mSet.mode]),W/2,324,15,'#e65100','center','900');
   txt('ホストが始めるのを待っています',W/2,350,18,'#5a4a3a','center','900');
   addBtn(W/2-110,412,220,60,'抜ける',()=>leaveRoom());
  }
@@ -1780,7 +1807,7 @@ let last=performance.now();
 function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 {const m=location.search.match(/[?&]room=([A-Za-z0-9]{4})/);if(m){let n=0;const t=setInterval(()=>{if(netAvail()||++n>40){clearInterval(t);joinRoom(m[1]);}},150);}}
-window.__mhk={NET,careerDef,get prof(){return prof},get result(){return result},CAREER,get S(){return S},GY,get players(){return players},get screen(){return screen},get roster(){return roster},get phase(){return phase},joinRoom,hostRoom,quickMatch,get cargo(){return cargo},get truck(){return truck},get driver(){return driver},cabDoor,dbg:{nice:i=>sendNice(i),finish:f=>finish(!!f),basket:()=>basket&&[Math.round(basket.y),basket.top,basket.bot],matx:()=>mat&&mat.x,park:()=>park,pd:()=>park&&Math.round(park.w-bedPoint(240,0).x),SDEFS,goStage,ferry:()=>ferry&&[ferry.st,Math.round(ferry.b.position.x)],dog:()=>dog&&[dog.st,Math.round(dog.x),dog.o?[dog.o.k,Math.round(dog.o.b.position.x),Math.round(dog.o.b.position.y),dog.o.b.isSensor]:0],forceDog:()=>{dog={st:"wait",at:loadT+1,x:1200,face:-1};},bonus:()=>bonus,jolts:()=>jolts,cat:()=>cat&&cat.st,forceCat:()=>{const cx=truck.ch.position.x+1500;cat={st:"wait",x:cx,y:groundY(cx),t:0};},jn:()=>!!joltNear(),onTruckArea,toLocal,hostStart,sync,startGame,STAGES,enterCab,pickJob,setJob:v=>{job=v;},setN:(n,c)=>{nPlayers=n;com=c;},get road(){return road}}};
+window.__mhk={NET,careerDef,get prof(){return prof},get result(){return result},CAREER,get S(){return S},GY,get players(){return players},get screen(){return screen},get roster(){return roster},get phase(){return phase},joinRoom,hostRoom,quickMatch,get cargo(){return cargo},get truck(){return truck},get driver(){return driver},cabDoor,dbg:{hostGo:()=>{hostToJob(true);hostStart();},hostNext:()=>{hostToJob(true);hostStart();},hostLeave:()=>{NET.match=null;hostToLobby();},nice:i=>sendNice(i),finish:f=>finish(!!f),basket:()=>basket&&[Math.round(basket.y),basket.top,basket.bot],matx:()=>mat&&mat.x,park:()=>park,pd:()=>park&&Math.round(park.w-bedPoint(240,0).x),SDEFS,goStage,ferry:()=>ferry&&[ferry.st,Math.round(ferry.b.position.x)],dog:()=>dog&&[dog.st,Math.round(dog.x),dog.o?[dog.o.k,Math.round(dog.o.b.position.x),Math.round(dog.o.b.position.y),dog.o.b.isSensor]:0],forceDog:()=>{dog={st:"wait",at:loadT+1,x:1200,face:-1};},bonus:()=>bonus,jolts:()=>jolts,cat:()=>cat&&cat.st,forceCat:()=>{const cx=truck.ch.position.x+1500;cat={st:"wait",x:cx,y:groundY(cx),t:0};},jn:()=>!!joltNear(),onTruckArea,toLocal,hostStart,sync,startGame,STAGES,enterCab,pickJob,setJob:v=>{job=v;},setN:(n,c)=>{nPlayers=n;com=c;},get road(){return road}}};
 }
 }
 </script>
